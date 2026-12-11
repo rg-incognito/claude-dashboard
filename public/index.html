@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Command Center</title>
+<style>
+:root {
+  --bg:       #030810;
+  --bg2:      #060f20;
+  --card:     rgba(6,14,30,0.92);
+  --border:   rgba(0,160,100,0.18);
+  --green:    #00ff88;
+  --amber:    #ffaa00;
+  --red:      #ff4466;
+  --blue:     #0099ff;
+  --purple:   #cc44ff;
+  --text:     #c8dff2;
+  --text2:    #4a7090;
+  --text3:    #223040;
+  --mono:     'JetBrains Mono','Cascadia Code','Consolas','Courier New',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--mono);min-height:100vh;overflow-x:hidden}
+
+/* ── Canvas BG ── */
+#rain{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:.12}
+
+/* ── Layout ── */
+#app{position:relative;z-index:1;max-width:1500px;margin:0 auto;padding:20px 24px 60px}
+
+/* ── Header ── */
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 0 28px;border-bottom:1px solid var(--border);margin-bottom:28px;flex-wrap:wrap;gap:12px}
+.logo{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:800;letter-spacing:5px;color:var(--green);text-shadow:0 0 24px rgba(0,255,136,.35)}
+.logo svg{width:22px;height:22px;fill:var(--green);filter:drop-shadow(0 0 8px rgba(0,255,136,.5))}
+.logo-sub{color:var(--text2);font-weight:400;font-size:12px;letter-spacing:4px;margin-left:4px}
+.hpills{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:7px;padding:5px 14px;border:1px solid var(--border);border-radius:20px;font-size:11px;letter-spacing:2px;color:var(--text2)}
+.pill .n{font-size:19px;font-weight:800;line-height:1}
+.pill.g .n{color:var(--green)}
+.pill.r .n{color:var(--red)}
+.pill.b .n{color:var(--blue)}
+.hbtn{padding:7px 18px;background:rgba(0,255,136,.08);border:1px solid rgba(0,255,136,.35);border-radius:6px;color:var(--green);font-family:var(--mono);font-size:10px;letter-spacing:2px;cursor:pointer;transition:all .15s}
+.hbtn:hover{background:rgba(0,255,136,.18);box-shadow:0 0 14px rgba(0,255,136,.2)}
+
+/* ── Section ── */
+.sec-label{font-size:10px;letter-spacing:4px;color:var(--text2);margin:0 0 14px;display:flex;align-items:center;gap:10px}
+.sec-label::after{content:'';flex:1;height:1px;background:var(--border)}
+.sec-wrap{margin-bottom:44px}
+
+/* ── Grid ── */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+
+/* ── Session Card ── */
+.scard{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px;position:relative;overflow:hidden;animation:fadeUp .4s ease both;transition:transform .2s,border-color .2s,box-shadow .2s;backdrop-filter:blur(8px)}
+.scard:hover{transform:translateY(-2px);box-shadow:0 8px 32px rgba(0,0,0,.4)}
+.scard.busy{border-color:rgba(0,255,136,.28)}
+.scard.busy:hover{box-shadow:0 8px 32px rgba(0,255,136,.1)}
+.scard.idle{border-color:rgba(255,170,0,.22)}
+.scard.idle:hover{box-shadow:0 8px 32px rgba(255,170,0,.08)}
+.scard.dead{border-color:rgba(255,68,102,.15);opacity:.65}
+
+/* running bar at top */
+.run-bar{position:absolute;top:0;left:0;right:0;height:2px;overflow:hidden}
+.run-bar::before{content:'';position:absolute;top:0;left:-60%;width:60%;height:100%;animation:sweep 2.2s linear infinite}
+.busy .run-bar::before{background:linear-gradient(90deg,transparent,var(--green),transparent)}
+.idle .run-bar::before{background:linear-gradient(90deg,transparent,var(--amber),transparent);animation-duration:4s}
+.dead .run-bar{display:none}
+
+/* card head */
+.chead{display:flex;align-items:flex-start;gap:9px;margin-bottom:11px}
+.sdot{width:9px;height:9px;border-radius:50%;flex-shrink:0;margin-top:3px}
+.busy  .sdot{background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 1.1s ease-in-out infinite}
+.idle  .sdot{background:var(--amber);box-shadow:0 0 8px var(--amber);animation:blink 2.4s ease-in-out infinite}
+.dead  .sdot{background:var(--red)}
+.cname{flex:1;font-size:12px;font-weight:700;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sbadge{font-size:8px;letter-spacing:2px;font-weight:700;padding:2px 7px;border-radius:3px;white-space:nowrap;flex-shrink:0;margin-top:1px}
+.busy  .sbadge{background:rgba(0,255,136,.12);color:var(--green)}
+.idle  .sbadge{background:rgba(255,170,0,.12);color:var(--amber)}
+.dead  .sbadge{background:rgba(255,68,102,.12);color:var(--red)}
+
+/* path */
+.cpath{font-size:9.5px;color:var(--text2);margin-bottom:11px;padding:4px 8px;background:rgba(255,255,255,.028);border-radius:4px;border:1px solid rgba(255,255,255,.045);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpath .arrow{color:var(--blue)}
+
+/* meta row */
+.cmeta{display:flex;gap:12px;margin-bottom:12px;font-size:9px;color:var(--text2)}
+.cmeta-item{display:flex;align-items:center;gap:4px}
+
+/* stat bars */
+.cbars{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.bar-wrap{font-size:9px;color:var(--text2)}
+.bar-label{letter-spacing:1px;margin-bottom:3px;display:flex;justify-content:space-between}
+.bar-label .bval{color:var(--text);font-weight:600}
+.bar-track{height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.bar-fill{height:100%;border-radius:2px;transition:width .7s ease}
+.bar-fill.cpu{background:linear-gradient(90deg,var(--blue),#005abb)}
+.bar-fill.ram{background:linear-gradient(90deg,var(--purple),#8800cc)}
+
+/* activity */
+.cactivity{font-size:9px;color:var(--text3);margin-bottom:12px;min-height:28px;border-left:2px solid rgba(0,160,100,.15);padding-left:8px}
+.cactivity .af{color:#2a5570;line-height:1.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* actions */
+.cactions{display:flex;gap:7px}
+.cbtn{flex:1;padding:8px 4px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:var(--mono);font-size:9px;letter-spacing:1px;cursor:pointer;transition:all .15s;text-align:center;white-space:nowrap}
+.cbtn:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.cbtn.p{border-color:rgba(0,255,136,.4);color:var(--green);font-weight:700}
+.cbtn.p:hover{background:rgba(0,255,136,.1);box-shadow:0 0 10px rgba(0,255,136,.18)}
+.cbtn.d{border-color:rgba(255,68,102,.3);color:var(--red)}
+.cbtn.d:hover{background:rgba(255,68,102,.08)}
+.cbtn.a{border-color:rgba(0,153,255,.3);color:var(--blue)}
+.cbtn.a:hover{background:rgba(0,153,255,.08)}
+
+/* ── Project Card ── */
+.pcard{background:var(--card);border:1px solid rgba(255,255,255,.045);border-radius:10px;padding:15px;animation:fadeUp .35s ease both;transition:all .2s;backdrop-filter:blur(8px)}
+.pcard:hover{border-color:rgba(0,153,255,.28);box-shadow:0 4px 20px rgba(0,153,255,.07)}
+.pname{font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ppath{font-size:9px;color:var(--text3);margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmeta{font-size:9px;color:var(--text2);margin-bottom:10px;display:flex;gap:12px}
+.pactions{display:flex;gap:6px}
+.pactions .cbtn{font-size:9px;padding:6px 4px}
+
+/* ── Empty ── */
+.empty{grid-column:1/-1;text-align:center;padding:44px;color:var(--text3);font-size:10px;letter-spacing:3px}
+
+/* ── Toast ── */
+.toast{position:fixed;bottom:24px;right:24px;padding:10px 20px;border-radius:7px;font-size:10px;letter-spacing:1.5px;z-index:9999;pointer-events:none;animation:fadeUp .25s ease}
+.toast.ok{background:rgba(0,20,10,.95);border:1px solid var(--green);color:var(--green)}
+.toast.err{background:rgba(20,0,5,.95);border:1px solid var(--red);color:var(--red)}
+
+/* ── Animations ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes blink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.75)}}
+@keyframes sweep{to{left:160%}}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div id="app">
+
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+      CLAUDE <span class="logo-sub">COMMAND CENTER</span>
+    </div>
+    <div class="hpills">
+      <div class="pill g"><span class="n" id="cntActive">0</span> ACTIVE</div>
+      <div class="pill r"><span class="n" id="cntDead">0</span> STOPPED</div>
+      <div class="pill b"><span class="n" id="cntProj">0</span> PROJECTS</div>
+      <button class="hbtn" onclick="reload()">↺ REFRESH</button>
+    </div>
+  </header>
+
+  <div class="sec-wrap">
+    <div class="sec-label">LIVE SESSIONS</div>
+    <div class="grid" id="sgrid"><div class="empty">SCANNING SESSIONS…</div></div>
+  </div>
+
+  <div class="sec-wrap">
+    <div class="sec-label">PROJECT HISTORY</div>
+    <div class="grid" id="pgrid"><div class="empty">LOADING PROJECTS…</div></div>
+  </div>
+
+</div>
+
+<script>
+/* ── Matrix rain ── */
+const cv = document.getElementById('rain');
+const cx = cv.getContext('2d');
+let drops = [];
+function resizeRain() {
+  cv.width = window.innerWidth; cv.height = window.innerHeight;
+  drops = Array(Math.floor(cv.width / 18)).fill(1);
+}
+resizeRain(); window.addEventListener('resize', resizeRain);
+setInterval(() => {
+  cx.fillStyle = 'rgba(3,8,16,.06)'; cx.fillRect(0,0,cv.width,cv.height);
+  cx.fillStyle='#002a18'; cx.font='13px monospace';
+  drops.forEach((y,i)=>{
+    cx.fillText(String.fromCharCode(0x30A0+Math.random()*96), i*18, y*18);
+    if(y*18>cv.height&&Math.random()>.975) drops[i]=0; else drops[i]++;
+  });
+}, 55);
+
+/* ── Helpers ── */
+const $ = id => document.getElementById(id);
+const esc = s => (s||'').replace(/'/g,"\\'");
+
+function fmt(secs) {
+  if(secs<60)return secs+'s';
+  if(secs<3600)return Math.floor(secs/60)+'m';
+  const h=Math.floor(secs/3600),m=Math.floor((secs%3600)/60);
+  return h+'h '+(m?m+'m':'');
+}
+function ago(ms) {
+  const d=Date.now()-ms;
+  if(d<60000)return 'just now';
+  if(d<3600000)return Math.floor(d/60000)+'m ago';
+  if(d<86400000)return Math.floor(d/3600000)+'h ago';
+  return Math.floor(d/86400000)+'d ago';
+}
+function shortPath(p) {
+  if(!p)return '';
+  const parts=p.replace(/\\/g,'/').split('/').filter(Boolean);
+  if(parts.length<=2)return p;
+  return '…/'+parts.slice(-2).join('/');
+}
+function toast(msg,ok=true) {
+  const t=document.createElement('div');
+  t.className='toast '+(ok?'ok':'err');
+  t.textContent=msg;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),3200);
+}
+
+/* ── API ── */
+async function killSession(pid) {
+  if(!confirm('Terminate PID '+pid+'?'))return;
+  const r=await fetch('/api/kill/'+pid,{method:'POST'});
+  const d=await r.json();
+  d.success?toast('SESSION KILLED'):toast('KILL FAILED: '+d.error,false);
+  reload();
+}
+async function launch(cwd, resume) {
+  const r=await fetch('/api/launch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cwd,resume:!!resume})});
+  const d=await r.json();
+  d.success?toast(resume?'↺ RESUMING…':'⬡ LAUNCHING CLAUDE…'):toast('LAUNCH FAILED',false);
+}
+
+/* ── Render sessions ── */
+function renderSessions(sessions) {
+  const grid=$('sgrid');
+  const alive=sessions.filter(s=>s.alive);
+  const dead=sessions.filter(s=>!s.alive);
+  $('cntActive').textContent=alive.length;
+  $('cntDead').textContent=dead.length;
+
+  if(!sessions.length){grid.innerHTML='<div class="empty">NO SESSION FILES FOUND</div>';return;}
+
+  const all=[...alive,...dead];
+  const existing=new Map([...grid.querySelectorAll('[data-pid]')].map(el=>[+el.dataset.pid,el]));
+  const current=new Set(all.map(s=>s.pid));
+
+  // remove stale cards
+  existing.forEach((el,pid)=>{ if(!current.has(pid)) el.remove(); });
+
+  all.forEach((s,idx)=>{
+    const sc=s.alive?(s.status==='busy'?'busy':'idle'):'dead';
+    const label=s.alive?(s.status==='busy'?'BUSY':'IDLE'):'STOPPED';
+    const cpuPct=Math.min(100,Math.max(0,s.cpu||0));
+    const ramPct=Math.min(100,Math.round((s.ram||0)/512*100));
+    const cwd=s.cwd||'';
+    const name=s.name||'Session '+s.pid;
+    const files=s.recentFiles||[];
+
+    const old=existing.get(s.pid);
+    if(old){
+      // in-place update – no flicker
+      old.className='scard '+sc;
+      const bl=old.querySelector('.sbadge');if(bl)bl.textContent=label;
+      const cb=old.querySelector('.bar-fill.cpu');if(cb)cb.style.width=cpuPct+'%';
+      const cv2=old.querySelector('.cpu-v');if(cv2)cv2.textContent=cpuPct+'%';
+      const rb=old.querySelector('.bar-fill.ram');if(rb)rb.style.width=ramPct+'%';
+      const rv=old.querySelector('.ram-v');if(rv)rv.textContent=(s.ram||0)+' MB';
+      const uv=old.querySelector('.upt-v');if(uv)uv.textContent=fmt(s.uptime||0);
+      return;
+    }
+
+    const card=document.createElement('div');
+    card.className='scard '+sc;
+    card.dataset.pid=s.pid;
+    card.style.animationDelay=(idx*.07)+'s';
+
+    card.innerHTML=`
+      <div class="run-bar"></div>
+      <div class="chead">
+        <div class="sdot"></div>
+        <div class="cname" title="${name}">${name}</div>
+        <div class="sbadge">${label}</div>
+      </div>
+      <div class="cpath"><span class="arrow">▶</span> ${cwd||'unknown path'}</div>
+      <div class="cmeta">
+        <div class="cmeta-item">⬡ v${s.version||'?'}</div>
+        <div class="cmeta-item">PID ${s.pid}</div>
+        <div class="cmeta-item">⏱ <span class="upt-v">${fmt(s.uptime||0)}</span></div>
+      </div>
+      <div class="cbars">
+        <div class="bar-wrap">
+          <div class="bar-label">CPU <span class="bval cpu-v">${cpuPct}%</span></div>
+          <div class="bar-track"><div class="bar-fill cpu" style="width:${cpuPct}%"></div></div>
+        </div>
+        <div class="bar-wrap">
+          <div class="bar-label">RAM <span class="bval ram-v">${s.ram||0} MB</span></div>
+          <div class="bar-track"><div class="bar-fill ram" style="width:${ramPct}%"></div></div>
+        </div>
+      </div>
+      ${files.length?`<div class="cactivity">${files.map(f=>`<span class="af">↳ ${f}</span>`).join('')}</div>`:'<div class="cactivity"></div>'}
+      <div class="cactions">
+        ${s.alive?`
+          <button class="cbtn p" onclick="launch('${esc(cwd)}',true)">⬡ OPEN</button>
+          <button class="cbtn a" onclick="launch('${esc(cwd)}',false)">+ NEW</button>
+          <button class="cbtn d" onclick="killSession(${s.pid})">✕ KILL</button>
+        `:`
+          <button class="cbtn p" onclick="launch('${esc(cwd)}',true)">↺ RESUME</button>
+          <button class="cbtn a" onclick="launch('${esc(cwd)}',false)">+ FRESH</button>
+        `}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+/* ── Render projects ── */
+function renderProjects(projects) {
+  const grid=$('pgrid');
+  $('cntProj').textContent=projects.length;
+  if(!projects.length){grid.innerHTML='<div class="empty">NO PROJECTS FOUND</div>';return;}
+  grid.innerHTML='';
+  projects.slice(0,24).forEach((p,idx)=>{
+    const cwd=p.path||'';
+    const card=document.createElement('div');
+    card.className='pcard';
+    card.style.animationDelay=(idx*.04)+'s';
+    card.innerHTML=`
+      <div class="pname">${p.name||'Unknown'}</div>
+      <div class="ppath">${p.path||''}</div>
+      <div class="pmeta">
+        <span>⏱ ${ago(p.lastActive)}</span>
+        <span>📄 ${p.sessionCount} session${p.sessionCount!==1?'s':''}</span>
+      </div>
+      <div class="pactions">
+        <button class="cbtn p" onclick="launch('${esc(cwd)}',true)">↺ RESUME</button>
+        <button class="cbtn a" onclick="launch('${esc(cwd)}',false)">+ NEW</button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+/* ── Load ── */
+async function reload() {
+  try {
+    const r=await fetch('/api/data');
+    const d=await r.json();
+    renderSessions(d.sessions||[]);
+    renderProjects(d.projects||[]);
+  } catch(e){ toast('SERVER ERROR',false); }
+}
+reload();
+
+/* ── WebSocket live updates ── */
+let ws;
+function connect() {
+  ws=new WebSocket(`ws://${location.host}`);
+  ws.onmessage=e=>{
+    const d=JSON.parse(e.data);
+    if(d.type==='update') renderSessions(d.sessions||[]);
+  };
+  ws.onclose=()=>setTimeout(connect,3500);
+  ws.onerror=()=>ws.close();
+}
+connect();
+</script>
+</body>
+</html>
